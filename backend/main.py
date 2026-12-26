@@ -56,6 +56,7 @@ app.include_router(eval_router)
 
 
 # Mount MCP Streamable HTTP server
+mcp.settings.streamable_http_path = "/"
 app.mount("/mcp", mcp.streamable_http_app())
 
 
