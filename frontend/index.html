@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Twiggy Genie | AI Food Assistant</title>
+
 <style>
 *{box-sizing:border-box}
 body{margin:0;font-family:Arial,sans-serif;background:#f5f6fa;color:#20212a}
@@ -23,6 +24,7 @@ input,select{padding:12px;border:1px solid #ddd;border-radius:8px;min-width:0}
 #message{flex:1}
 button{background:#ff8c32;color:white;border:0;padding:11px 15px;border-radius:8px;cursor:pointer;font-weight:bold}
 button:hover{background:#ed741b}
+button:disabled{background:#aaa;cursor:not-allowed}
 .secondary{background:#333}
 .item{border-bottom:1px solid #eee;padding:12px 0}
 .item small{color:#777}
@@ -33,9 +35,13 @@ button:hover{background:#ed741b}
 #restaurants{margin-top:15px}
 .restaurant{background:#fafafa;padding:12px;border-radius:9px;margin:8px 0}
 #dishes{margin-top:12px}
-@media(max-width:750px){.container{grid-template-columns:1fr}header{padding:15px}}
+@media(max-width:750px){
+ .container{grid-template-columns:1fr}
+ header{padding:15px}
+}
 </style>
 </head>
+
 <body>
 
 <header>
@@ -44,11 +50,15 @@ button:hover{background:#ed741b}
 </header>
 
 <div class="container">
+
 <section class="panel">
   <h3>💬 Chat with Genie</h3>
+
   <div id="chat">
-    <div class="msg bot">Hi! I'm Twiggy Genie. 👋<br>
-    Tell me what food you want. I'll help you find restaurants and dishes.</div>
+    <div class="msg bot">
+      Hi! I'm Twiggy Genie. 👋<br>
+      Tell me what food you want. I'll help you find restaurants and dishes.
+    </div>
   </div>
 
   <div class="controls">
@@ -64,26 +74,36 @@ button:hover{background:#ed741b}
 
 <section class="panel">
   <h3>🛒 Your Cart</h3>
+
   <div id="cart">Your cart is empty.</div>
   <div class="total" id="total">Total: ₹0</div>
+
   <button onclick="loadCart()" class="secondary">Refresh Cart</button>
+
   <hr style="border:0;border-top:1px solid #eee;margin:20px 0">
+
   <h3>📦 Order Tracking</h3>
   <input id="orderId" placeholder="Enter Order ID" style="width:100%">
   <button onclick="trackOrder()" style="margin-top:10px">Track Order</button>
+
   <div id="tracking" class="status"></div>
 </section>
+
 </div>
 
 <script>
+
 const API = "https://twiggy-genie-v74s.onrender.com";
+
 let token = localStorage.getItem("twiggy_token") || "";
 
-function addMessage(text, type="bot"){
+function addMessage(text,type="bot"){
   const chat=document.getElementById("chat");
   const div=document.createElement("div");
+
   div.className="msg "+type;
   div.textContent=text;
+
   chat.appendChild(div);
   chat.scrollTop=chat.scrollHeight;
 }
@@ -92,164 +112,365 @@ function activity(text){
   document.getElementById("activity").textContent=text;
 }
 
-async function request(path, options={}){
-  const headers={"Content-Type":"application/json",...(options.headers||{})};
-  if(token) headers.Authorization="Bearer "+token;
-  const response=await fetch(API+path,{...options,headers});
+async function request(path,options={}){
+  const headers={
+    "Content-Type":"application/json",
+    ...(options.headers||{})
+  };
+
+  if(token){
+    headers.Authorization="Bearer "+token;
+  }
+
+  const response=await fetch(API+path,{
+    ...options,
+    headers
+  });
+
   const data=await response.json();
-  if(!response.ok) throw new Error(data.detail || "Request failed");
+
+  if(!response.ok){
+    throw new Error(data.detail || "Request failed");
+  }
+
   return data;
 }
 
 async function sendMessage(){
+
   const input=document.getElementById("message");
   const text=input.value.trim();
+
   if(!text)return;
+
   input.value="";
   addMessage(text,"user");
 
   const lower=text.toLowerCase();
+
   try{
+
     if(lower.includes("login") || lower.includes("token")){
-      addMessage("Please create an evaluation token using POST /api/eval/token in Swagger, then enter it using the token setup option.");
+      addMessage("Please create an evaluation token using POST /api/eval/token in Swagger, then enter it using the Set Login Token button.");
       return;
     }
+
     if(lower.includes("cart")){
       await loadCart();
       addMessage("Here is your latest cart.");
       return;
     }
+
     if(lower.includes("track") || lower.includes("order status")){
       addMessage("Enter your Order ID in the Order Tracking section.");
       return;
     }
-    if(lower.includes("restaurant") || lower.includes("food") ||
-       lower.includes("biryani") || lower.includes("pizza") ||
-       lower.includes("dosa") || lower.includes("search")){
+
+    if(
+      lower.includes("restaurant") ||
+      lower.includes("food") ||
+      lower.includes("biryani") ||
+      lower.includes("pizza") ||
+      lower.includes("dosa") ||
+      lower.includes("search")
+    ){
       await searchRestaurants(text);
       return;
     }
+
     addMessage("I can help you search restaurants, browse dishes, add food to your cart and track orders. Try: Find veg restaurants in Hyderabad.");
+
   }catch(error){
+
     addMessage("Sorry: "+error.message);
     activity("Request failed");
+
   }
 }
 
 async function searchRestaurants(text){
+
   activity("Searching restaurants...");
+
   const cityMatch=text.match(/hyderabad|bengaluru|mumbai|delhi|chennai|pune/i);
+
   const city=cityMatch?cityMatch[0]:"Hyderabad";
-  const data=await request("/restaurants/?city="+encodeURIComponent(city));
+
+  const response=await request(
+    "/restaurants/?city="+encodeURIComponent(city)
+  );
+
+  // FIX: Backend may return an object containing restaurants.
+  const data=Array.isArray(response)
+    ? response
+    : (response.restaurants || response.data || []);
+
+  if(!Array.isArray(data)){
+    throw new Error("Unexpected restaurants API response");
+  }
+
   const box=document.getElementById("restaurants");
+
   box.innerHTML="<h3>🍽️ Restaurants in "+city+"</h3>";
+
   document.getElementById("dishes").innerHTML="";
+
+  if(data.length===0){
+    box.textContent="No restaurants found in "+city+".";
+    activity("No restaurants found");
+    return;
+  }
+
   data.forEach(r=>{
+
     const div=document.createElement("div");
     div.className="restaurant";
+
     const title=document.createElement("strong");
     title.textContent=r.name;
+
     const details=document.createElement("p");
-    details.textContent=(r.cuisine||"Restaurant")+" | ⭐ "+(r.rating||"N/A")+" | "+(r.is_open?"Open":"Closed");
+
+    details.textContent=
+      (r.cuisine||"Restaurant")+
+      " | ⭐ "+(r.rating||"N/A")+
+      " | "+(r.is_open?"Open":"Closed");
+
     const button=document.createElement("button");
+
     button.textContent="View Menu";
     button.disabled=!r.is_open;
+
     button.onclick=()=>loadMenu(r.id,r.name);
+
     div.append(title,details,button);
+
     box.appendChild(div);
+
   });
+
   activity(data.length+" restaurants found");
-  addMessage("I found "+data.length+" restaurants in "+city+". Choose View Menu to explore dishes.");
+
+  addMessage(
+    "I found "+data.length+
+    " restaurants in "+city+
+    ". Choose View Menu to explore dishes."
+  );
+
 }
 
 async function loadMenu(id,name){
+
   try{
+
     activity("Loading "+name+" menu...");
-    const data=await request("/dishes/?restaurant_id="+encodeURIComponent(id));
+
+    const response=await request(
+      "/dishes/?restaurant_id="+encodeURIComponent(id)
+    );
+
+    // FIX: Handle both array and object API responses.
+    const data=Array.isArray(response)
+      ? response
+      : (response.dishes || response.data || []);
+
+    if(!Array.isArray(data)){
+      throw new Error("Unexpected dishes API response");
+    }
+
     const box=document.getElementById("dishes");
+
     box.innerHTML="<h3>📋 "+name+" Menu</h3>";
+
+    if(data.length===0){
+      box.textContent="No dishes found.";
+      activity("No dishes found");
+      return;
+    }
+
     data.forEach(d=>{
+
       const div=document.createElement("div");
       div.className="item";
+
       const title=document.createElement("strong");
       title.textContent=d.name;
+
       const details=document.createElement("p");
-      details.textContent="₹"+d.price+" | "+d.veg_type+" | "+d.prep_minutes+" min";
+
+      details.textContent=
+        "₹"+d.price+
+        " | "+d.veg_type+
+        " | "+d.prep_minutes+" min";
+
       const button=document.createElement("button");
+
       button.textContent="Add to Cart";
       button.disabled=!token;
+
       button.onclick=()=>addToCart(d.id);
+
       div.append(title,details,button);
+
       box.appendChild(div);
+
     });
+
     activity(data.length+" dishes loaded");
-    if(!token)addMessage("Menu loaded. Set your evaluation token to enable cart actions.");
-  }catch(error){addMessage(error.message);}
+
+    if(!token){
+      addMessage("Menu loaded. Set your evaluation token to enable cart actions.");
+    }
+
+  }catch(error){
+
+    addMessage(error.message);
+    activity("Menu loading failed");
+
+  }
+
 }
 
 async function addToCart(id){
+
   try{
-    await request("/cart/add/"+encodeURIComponent(id)+"?quantity=1",{method:"POST"});
+
+    await request(
+      "/cart/add/"+encodeURIComponent(id)+"?quantity=1",
+      {method:"POST"}
+    );
+
     addMessage("Dish added to your cart! 🛒");
+
     await loadCart();
-  }catch(error){addMessage(error.message);}
+
+  }catch(error){
+
+    addMessage(error.message);
+
+  }
+
 }
 
 async function loadCart(){
+
   try{
-    if(!token)throw new Error("Please set your evaluation token first.");
+
+    if(!token){
+      throw new Error("Please set your evaluation token first.");
+    }
+
     const data=await request("/cart/");
+
     const box=document.getElementById("cart");
+
     box.innerHTML="";
+
     const items=data.items||[];
-    if(!items.length)box.textContent="Your cart is empty.";
+
+    if(!items.length){
+      box.textContent="Your cart is empty.";
+    }
+
     items.forEach(item=>{
+
       const div=document.createElement("div");
       div.className="cart-item";
+
       const name=document.createElement("span");
-      name.textContent=(item.dish_name||item.name||item.dish_id)+" × "+item.quantity;
+
+      name.textContent=
+        (item.dish_name||item.name||item.dish_id)+
+        " × "+item.quantity;
+
       const price=document.createElement("strong");
-      price.textContent="₹"+(item.subtotal||item.price*item.quantity);
+
+      price.textContent=
+        "₹"+(item.subtotal||item.price*item.quantity);
+
       div.append(name,price);
+
       box.appendChild(div);
+
     });
-    document.getElementById("total").textContent="Total: ₹"+(data.total_amount||data.total||0);
+
+    document.getElementById("total").textContent=
+      "Total: ₹"+(data.total_amount||data.total||data.total_price||0);
+
   }catch(error){
+
     document.getElementById("cart").textContent=error.message;
+
   }
+
 }
 
 async function trackOrder(){
+
   const id=document.getElementById("orderId").value.trim();
+
   if(!id)return;
+
   try{
-    const data=await request("/orders/"+encodeURIComponent(id));
-    document.getElementById("tracking").textContent="Order #"+data.order_id+" — "+data.status+" — ₹"+data.total_amount;
+
+    const data=await request(
+      "/orders/"+encodeURIComponent(id)
+    );
+
+    document.getElementById("tracking").textContent=
+      "Order #"+data.order_id+
+      " — "+data.status+
+      " — ₹"+data.total_amount;
+
   }catch(error){
+
     document.getElementById("tracking").textContent=error.message;
+
   }
+
 }
 
 function setToken(){
-  const value=prompt("Paste your evaluation JWT token (do not include 'Bearer '):");
+
+  const value=prompt(
+    "Paste your evaluation JWT token (do not include 'Bearer '):"
+  );
+
   if(value && value.trim()){
+
     token=value.trim().replace(/^Bearer\s+/i,"");
+
     localStorage.setItem("twiggy_token",token);
+
     addMessage("Authentication token saved in this browser.");
+
     loadCart();
+
   }
+
 }
 
 document.addEventListener("keydown",e=>{
-  if(e.key==="Enter" && document.activeElement.id==="message")sendMessage();
+
+  if(
+    e.key==="Enter" &&
+    document.activeElement.id==="message"
+  ){
+    sendMessage();
+  }
+
 });
 
 const tokenButton=document.createElement("button");
+
 tokenButton.textContent="Set Login Token";
 tokenButton.className="secondary";
 tokenButton.style.margin="12px 0";
 tokenButton.onclick=setToken;
+
 document.querySelector("header").appendChild(tokenButton);
+
 </script>
+
 </body>
 </html>
